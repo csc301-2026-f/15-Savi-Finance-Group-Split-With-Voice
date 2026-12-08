@@ -2,7 +2,26 @@
 
 Savi Finance users can split a purchase with one or more people, divide a group expense by receipt item, and see who owes what. This repository contains Team 15's CSC301 D5 handoff. The mobile app, API, release configuration, and implementation PRs live in [Savi's private monorepo](https://github.com/cheapreats/ce).
 
-[Access and rollout](#access-and-rollout) · [User guide](#user-guide) · [Developer setup](#developer-setup) · [Testing and evidence](#testing-and-evidence) · [Implementation status](#implementation-status) · [Remaining work](#remaining-work)
+[D5 demo video](#d5-demo-video) · [Access and rollout](#access-and-rollout) · [User guide](#user-guide) · [Developer setup](#developer-setup) · [Testing and evidence](#testing-and-evidence) · [Implementation status](#implementation-status) · [Remaining work](#remaining-work)
+
+## D5 demo video
+
+[Watch the Savi Finance Group Split demo](https://youtu.be/-rDH_iDTsiw)
+
+**Permission: Teaching team only**
+
+<details>
+<summary>Team members’ verbal consent for Athena sharing</summary>
+
+- "I agree", Sambhav Athreya, December 7, 2026.
+- "I agree", Pranay Chopra, December 7, 2026.
+- "I agree", David Daniliuc, December 7, 2026.
+- "I agree", Shaun Danny, December 7, 2026.
+- "I agree", Sumedh Gadepalli, December 7, 2026.
+- "I agree", Shahmeer Khan, December 7, 2026.
+- "I agree", Praneeth Suryadevara, December 7, 2026.
+
+</details>
 
 ## Access and rollout
 
