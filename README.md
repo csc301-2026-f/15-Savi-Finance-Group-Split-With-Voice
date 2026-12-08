@@ -2,7 +2,7 @@
 
 Savi Finance users can split a purchase with one or more people, divide a group expense by receipt item, and see who owes what. This repository contains Team 15's CSC301 D5 handoff. The mobile app, API, release configuration, and implementation PRs live in [Savi's private monorepo](https://github.com/cheapreats/ce).
 
-[Access and rollout](#access-and-rollout) · [User guide](#user-guide) · [Developer setup](#developer-setup) · [Testing and evidence](#testing-and-evidence) · [Implementation status](#implementation-status)
+[Access and rollout](#access-and-rollout) · [User guide](#user-guide) · [Developer setup](#developer-setup) · [Testing and evidence](#testing-and-evidence) · [Implementation status](#implementation-status) · [Remaining work](#remaining-work)
 
 ## Access and rollout
 
@@ -14,10 +14,11 @@ For a partner walkthrough, use a development build and compatible API from the s
 
 ### Configure the features
 
-- **Groups and the Splits card.** Use **Account → Diagnostics → View All Flags** in a development build. Enable `group_card` for Groups and `mobile_split_balances` for the Overview card. Receipt speech input uses `voice_input_mobile` and device microphone permissions. [Overview widgets](https://github.com/cheapreats/ce/blob/main/sba-mobile/docs/overview-widgets.md)
+- **Groups and the Splits card.** Use **Account → Diagnostics → View All Flags** in a development build. Enable `group_card` for Groups and `mobile_split_balances` for the Overview card; both are app-side overrides that the server does not return, so they are off unless set there. `mobile_one_off_splits` (returned by the server, off by default with an empty trusted-user list) gates the mobile one-off split editor.
 - **Confirmed one-off splits and guest invites.** Set `EXPO_PUBLIC_EXPENSE_SPLIT_WRITES=true` in `sba-mobile/.env.local` and `EXPENSE_SPLITS_ENABLED=true` in the local API's ignored `sf1/api/.env`. Use an approved non-production API origin and restart Metro and the API after changes. The identity editor uses the development persistence path. Before distributing a build with guest invitations, verify the claim link opens the installed client and works after sign-in. [Mobile configuration](https://github.com/cheapreats/ce/blob/main/sba-mobile/README.md#development-identity-split-editor) · [Guest invitation guide](https://github.com/cheapreats/ce/blob/main/sba-mobile/docs/split-guest-invitations.md)
-- **Email.** `GROUP_SPLIT_EMAIL_NOTIFICATIONS_ENABLED=true` enables group emails for events such as new shares, settlements, removals and invitations. One-off participant email uses `EXPENSE_SPLIT_EMAIL_NOTIFICATIONS_ENABLED=true` together with `EXPENSE_SPLITS_ENABLED=true`. Set the applicable flags before creating test events. Use the local Mailpit inbox at [localhost:8025](http://localhost:8025) with `MAIL_DRIVER=smtp` to inspect messages. In hosted environments, Savi manages the mail provider and investigates exhausted delivery attempts. [Email events, recipients and retry behavior](https://github.com/cheapreats/ce/blob/main/sf1/api/expensesplit/README.md#split-email-notifications)
-- **Group voice reminders.** `GROUP_SPLIT_VOICE_FOLLOWUPS_ENABLED=true` enables the API runner and exposes `group_split_voice_followups` to the client. Live calls require Savi's Ask Savi voice-call service, an eligible payer, and an opted-in recipient with a verified callable number. Use runner tests for local verification. Savi can pause the runner by turning the backend flag off. [Runner and policy](https://github.com/cheapreats/ce/tree/main/sf1/api/groupsplitvoicefollowups) · [Voice worker configuration](https://github.com/cheapreats/ce/blob/main/sf1/voice-agent/worker/README.md)
+- **Email.** `GROUP_SPLIT_EMAIL_NOTIFICATIONS_ENABLED=true` enables group emails for events such as new shares, settlements, removals and invitations. One-off participant email uses `EXPENSE_SPLIT_EMAIL_NOTIFICATIONS_ENABLED=true` together with `EXPENSE_SPLITS_ENABLED=true`. Set the applicable flags before creating test events. Use the local Mailpit inbox at [localhost:8025](http://localhost:8025) with `MAIL_DRIVER=smtp` to inspect messages. In hosted environments, Savi manages the mail provider and investigates exhausted delivery attempts. [Email events, recipients and retry behavior](https://github.com/cheapreats/ce/blob/main/sf1/api/expensesplit/README.md#split-email-notifications). 
+- **Voice reminders.** `GROUP_SPLIT_VOICE_FOLLOWUPS_ENABLED=true` enables the group runner and exposes `group_split_voice_followups` to the client ([#9012](https://github.com/cheapreats/ce/pull/9012)); `ONE_OFF_SPLIT_VOICE_FOLLOWUPS_ENABLED=true` does the same for one-off splits (`one_off_split_voice_followups`). The MCP tool `start_follow_up_call` ([#9077](https://github.com/cheapreats/ce/pull/9077)) schedules a call on demand under the same flags. A call also needs Savi's Ask Savi voice-call service (`ASK_SAVI_VOICE_CALLS_ENABLED`, the LiveKit settings and a SIP trunk), the voice worker from current `main` ([#9109](https://github.com/cheapreats/ce/pull/9109) fixed how it joins calls) running with `LIVEKIT_*`, `DEEPGRAM_API_KEY`, `ELEVEN_API_KEY`, the voice ID and `OPEN_ROUTER_API_KEY` (`dev.sh up` does not start it), a payer who is allowed to use Ask Savi calls (`ASK_SAVI_VOICE_CALL_USER_ALLOWLIST`), and an opted-in recipient with a verified callable number. Use the runner tests to verify consent, calling windows and the attempt cap. Savi can pause the runner by turning the backend flag off. [Runner and policy](https://github.com/cheapreats/ce/tree/main/sf1/api/groupsplitvoicefollowups) · [Voice worker configuration](https://github.com/cheapreats/ce/blob/main/sf1/voice-agent/worker/README.md)
+- **Splits through an AI assistant (MCP).** Savi's hosted MCP server (`sf1/hosted-mcp`) runs the split handlers inside its own process, so the flags that apply to the API must also be set on hosted-mcp: `EXPENSE_SPLITS_ENABLED`, `EXPENSE_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_VOICE_FOLLOWUPS_ENABLED` and `ONE_OFF_SPLIT_VOICE_FOLLOWUPS_ENABLED`. `dev.sh up --ci` and the hermetic workflow set them for both services. For deployed environments, Savi sets them in the Railway variables for the sf1/api and hosted-mcp services. The tool list is published at [financesavi.com/developers/mcp](https://financesavi.com/developers/mcp). [Server notes](https://github.com/cheapreats/ce/blob/main/sf1/hosted-mcp/AGENTS.md)
 
 ## User guide
 
@@ -62,6 +63,32 @@ Use **Resolve** to hide a person's outstanding balances in that group from the c
 
 When the feature is enabled, the notice after joining a group offers **Allow calls** or **No calls**. You can change your choice any time under **Notification Settings → Shared expenses** or ask Savi to stop during a call. Savi can call an opted-in person about outstanding shares up to three times per expense, within scheduled daytime windows. The call asks about the repayment. The payer records a completed payment in Savi. [Group voice follow-ups](https://github.com/cheapreats/ce/pull/9012)
 
+### Use splits from an AI assistant (MCP)
+
+Savi's MCP server lets an AI assistant such as Claude work with your splits on your behalf. Connect the assistant to `https://mcp.financesavi.com/mcp` and sign in with your Savi account. You approve access, and the assistant acts as you. It is limited to 300 requests a minute.
+
+You can ask in plain language, for example:
+
+- “Split a $90 dinner equally between me and Alex from my checking account.”
+- “List my one-off splits.”
+- “Alex paid me $10 on the dinner split.”
+- “Ask Savi to call Alex about the groceries split.”
+
+| Area | Tools |
+|---|---|
+| One-off splits | `create_one_off_split`, `list_one_off_splits`, `update_one_off_split`, `record_one_off_split_payment`, `cancel_one_off_split` |
+| People | `search_split_people`, `list_split_contacts`, `read_split_contact` (no phone or email shown) |
+| Groups | `list_groups`, `read_group` (no emails or join link), `list_group_invitations`, `waive_group_split_share`, `leave_group` |
+| Calls | `start_follow_up_call` |
+
+How they behave:
+
+- **Confirmation.** Cancelling a split, leaving a group and requesting a follow-up call each need an explicit confirmation before they run.
+- **Safe retries.** Creating a split and recording a payment take a caller-supplied retry key, so a repeated request is recorded once.
+- **Balances.** `list_one_off_splits` returns each person's share, what has been paid, and the IDs needed to record a payment or request a call.
+- **Follow-up calls.** `start_follow_up_call` works for group and one-off splits. Only the payer can use it, the other person must have agreed to calls (a guest on a one-off split can be called until their invitation expires), and Savi calls at most once a day. The tool schedules the call and replies that it was requested. The API runner places the call, within the consent, calling-window and three-attempt rules above. A split that used its three attempts can be reopened for one more call. Settled, waived, opted-out or deleted shares cannot be restarted.
+- **Not included in this release.** Further group tools are being built in a separate pull request by a Savi developer and were not merged at the time of this handoff. Changing call consent and accepting a group invitation are done in the app, not through MCP. People can be edited or removed on a one-off split with `update_one_off_split` and `cancel_one_off_split`. Groups can also be created through the API's `createGroup` call, which is how the local test setup creates them.
+
 ## Developer setup
 
 Follow Savi's [backend guide](https://github.com/cheapreats/ce/blob/main/dev/README.md) and [mobile guide](https://github.com/cheapreats/ce/blob/main/sba-mobile/README.md) for the versions of Docker, Go/Bazel, Node/npm and native tools supported by your checkout. Use macOS and Xcode for the iOS simulator or Android development tools for Android. Savi's native modules require an Expo development client.
@@ -96,6 +123,19 @@ Follow Savi's [backend guide](https://github.com/cheapreats/ce/blob/main/dev/REA
 - **One-off split will not save:** Check the local API origin and both write flags, then restart Metro and run `make dev-restart-api`. If the people picker is empty, confirm the other test user has accepted a group invitation or use a saved guest.
 - **Groups or participants are missing:** Verify `group_card`, accept the invitation on the second account and refresh the group. For extraction failures, check `dev/.logs/sf1-api.log` for the provider error or enter the receipt manually.
 - **Stop local services:** `make dev-down` stops the stack and preserves local data. `make dev-reset` deletes local data and reseeds. Check the backend guide before tearing down an isolated stack, where teardown removes that stack's volumes.
+
+### Run and test the MCP server locally
+
+1. Set `EXPENSE_SPLITS_ENABLED`, `EXPENSE_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_VOICE_FOLLOWUPS_ENABLED` and `ONE_OFF_SPLIT_VOICE_FOLLOWUPS_ENABLED` to `true` for hosted-mcp. `./dev/dev.sh up --ci` does this; otherwise add them to `sf1/hosted-mcp/.env` (from `dev/env/hosted-mcp.env`).
+2. Start the stack and copy the auth token printed for a seeded user such as `alice@local.dev`. The server listens on port 47832 (48832 with `DEV_PORT_OFFSET=1000`).
+3. Connect an MCP client, for example Claude Code from a separate directory:
+
+   ```sh
+   claude mcp add --transport http --scope local savi-local http://localhost:47832/mcp --header "Authorization: Bearer <token>"
+   ```
+
+   If the token is rejected, set `MCP_ACCEPT_SF1_BEARER=true` in `sf1/hosted-mcp/.env` and restart.
+4. Create a group and invite a second seeded user on the API, accept as that user, then ask the assistant to split an expense with them. Mailpit shows the email.
 
 ### Where to make changes
 
@@ -181,8 +221,15 @@ Verified on Savi's `main` at [`4b085d628d`](https://github.com/cheapreats/ce/com
 - **One-off splits:** [#6768](https://github.com/cheapreats/ce/pull/6768) merged the mobile editor, confirmed saving, own-share spending and guest-invitation code at [`e663f4ebbc`](https://github.com/cheapreats/ce/commit/e663f4ebbc6eec9ffa488d8c2a1cc10017edcbd0). The backend foundation merged in [#6605](https://github.com/cheapreats/ce/pull/6605), [#6606](https://github.com/cheapreats/ce/pull/6606), [#6607](https://github.com/cheapreats/ce/pull/6607), [#6608](https://github.com/cheapreats/ce/pull/6608) and [#6609](https://github.com/cheapreats/ce/pull/6609). [#6769](https://github.com/cheapreats/ce/pull/6769) and [#7452](https://github.com/cheapreats/ce/pull/7452) retain the earlier spending and invitation review context.
 - **Overview and membership:** [#6770](https://github.com/cheapreats/ce/pull/6770) merged the Splits card. [#8892](https://github.com/cheapreats/ce/pull/8892) added regression coverage for outsiders, pending invitees and former members.
 - **Split suggestions:** [#8893](https://github.com/cheapreats/ce/pull/8893) added the recommendation API. [#9031](https://github.com/cheapreats/ce/pull/9031) excluded unsaved group expenses, and [#9032](https://github.com/cheapreats/ce/pull/9032) corrected local weekday matching.
-- **Follow-ups and allocation:** [#9012](https://github.com/cheapreats/ce/pull/9012) added opt-in group follow-up calls. [#9034](https://github.com/cheapreats/ce/pull/9034) streamlined remainder assignment and the group expense picker.
+- **Follow-ups and allocation:** [#9012](https://github.com/cheapreats/ce/pull/9012) added opt-in group follow-up calls. [#9034](https://github.com/cheapreats/ce/pull/9034) streamlined remainder assignment and the group expense picker. [#9109](https://github.com/cheapreats/ce/pull/9109) made the voice worker report availability and send its identity to LiveKit, which outbound calls need.
 - **Email:** [#9026](https://github.com/cheapreats/ce/pull/9026) added group event emails. [#9045](https://github.com/cheapreats/ce/pull/9045) restored the rounded QR card in the shared email layout.
+- **MCP tools:** [#9077](https://github.com/cheapreats/ce/pull/9077) exposed 14 split, group and follow-up call tools in the hosted MCP server. [#9082](https://github.com/cheapreats/ce/pull/9082) made `list_one_off_splits` work by creating the balance indexes when hosted-mcp starts, set the split flags on hosted-mcp in dev and CI.
+
+## Remaining work
+
+- **Flags to turn on.** In production, set `EXPENSE_SPLITS_ENABLED`, `EXPENSE_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_EMAIL_NOTIFICATIONS_ENABLED`, `GROUP_SPLIT_VOICE_FOLLOWUPS_ENABLED` and `ONE_OFF_SPLIT_VOICE_FOLLOWUPS_ENABLED` on both the sf1/api and hosted-mcp services, and set `MAIL_DRIVER` to a real provider. Add `mobile_one_off_splits` users to its trusted list. Deploy the voice worker from current `main` for calls.
+- **MCP tools.** The remaining group tools are in a separate pull request by a Savi developer. Creating and deleting groups are not yet available as MCP tools. Clients that request no scope currently get full read and write access, and hosted-mcp does not filter results by household visibility. Both should be tightened before wider release.
+- **UI updates.** Changes to the split screens, group flows and Splits card follow Savi's mobile release process. They ship as Savi updates the app build and the flags above.
 
 ## Previous Deliverables
 
